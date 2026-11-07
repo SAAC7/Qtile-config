@@ -38,6 +38,40 @@ from libqtile.widget import TextBox,  Backlight,  Battery, Volume,ThermalZone, T
 import sys
 import colorsys
 
+# ─────────────────────────────────────────────────────────────────────
+# Parche: hacer que TaskList también muestre ventanas tipo "utility"
+#
+# Por qué: TaskList (a diferencia de WindowTabs) filtra qué ventanas
+# dibuja usando su propiedad `windows` (ver libqtile/widget/tasklist.py).
+# Por defecto SOLO deja pasar wm_type in ("normal", None). Firefox marca
+# su ventana de Picture-in-Picture como wm_type="utility" (el mismo tipo
+# que ya usás en tu Match(wm_type="utility") de floating_layout para que
+# flote), así que TaskList la descarta antes de dibujarla aunque siga
+# siendo una ventana normal del grupo -por eso mod+c sí la enfoca-.
+# WindowTabs no filtra nada, por eso a vos sí te la mostraba.
+#
+# Acá extendemos los tipos permitidos para incluir "utility" también.
+# ─────────────────────────────────────────────────────────────────────
+from libqtile.widget.tasklist import TaskList
+
+_TASKLIST_ALLOWED_WM_TYPES = ("normal", "utility", None)
+
+def _tasklist_windows(self):
+    windows = []
+    if self.qtile.core.name == "x11":
+        for w in self.bar.screen.group.windows:
+            wm_states = list(w.window.get_property("_NET_WM_STATE", "ATOM", unpack=int))
+            skip_taskbar = w.qtile.core.conn.atoms["_NET_WM_STATE_SKIP_TASKBAR"]
+            if w.window.get_wm_type() in _TASKLIST_ALLOWED_WM_TYPES and skip_taskbar not in wm_states:
+                windows.append(w)
+    else:
+        for w in self.bar.screen.group.windows:
+            if w.get_wm_type() in _TASKLIST_ALLOWED_WM_TYPES and not w.skip_taskbar:
+                windows.append(w)
+    return windows
+
+TaskList.windows = property(_tasklist_windows)
+
 
 
 
@@ -176,22 +210,17 @@ keys = [
     # Split = all windows displayed
     # Unsplit = 1 window displayed, like Max layout, but still with
     # multiple stack panes
-    Key(
-        [mod, "shift"],
-        "Return",
-        lazy.layout.toggle_split(),
-        desc="Toggle between split and unsplit sides of stack",
-    ),
+    Key([mod, "shift"], "Return", lazy.layout.toggle_split(),desc="Toggle between split and unsplit sides of stack"),
     Key([mod], "Return", lazy.spawn(terminal), desc="Launch terminal"),
     # Toggle between different layouts as defined below
     Key([mod], "Tab", lazy.next_layout(), desc="Toggle between layouts"),
+    Key([mod], "m", lazy.group.setlayout("max"), desc="Cambiar a layout Max"),
+    Key([mod], "o", lazy.group.setlayout("columns"), desc="Cambiar a layout Columns"),
+    Key([mod], "i", lazy.group.setlayout("monadwide"), desc="Cambiar a layout MonadWide"),
+    Key([mod, "shift"], "f", lazy.layout.flip(), desc="Intercambiar ventana principal en MonadWide"),
+    
     Key([mod], "w", lazy.window.kill(), desc="Kill focused window"),
-    Key(
-        [mod],
-        "f",
-        lazy.window.toggle_fullscreen(),
-        desc="Toggle fullscreen on the focused window",
-    ),
+    Key([mod], "f", lazy.window.toggle_fullscreen(), desc="Toggle fullscreen on the focused window"),
     Key([mod], "t", lazy.window.toggle_floating(), desc="Toggle floating on the focused window"),
     Key([mod, "control"], "r", lazy.reload_config(), desc="Reload the config"),
     Key([mod, "control"], "q", lazy.shutdown(), desc="Shutdown Qtile"),
@@ -365,7 +394,14 @@ layouts = [
     # layout.Bsp(),
     # layout.Matrix(),
     # layout.MonadTall(),
-    # layout.MonadWide(),
+    layout.MonadWide(
+        ratio=0.5,
+        align=1,
+        border_focus=COLOR_BORDER_F,
+        border_normal=COLOR_BORDER_N,
+        border_width=3,
+        margin=4,
+    ),
     # layout.RatioTile(),
     # layout.Tile(),
     # layout.TreeTab(),
@@ -421,11 +457,10 @@ for mon in monitors:
                             border=COLOR_PRIMARY,        # color ventana activa (igual que tu tema Nord)
                             borderwidth=2,
                             #icon_size=0,             # sin iconos, solo texto
-                            max_title_len=40,        # truncar títulos largos
+                            max_title_width=280,     # en píxeles, NO caracteres (max_title_len no existe)
                             txt_floating="🗗 ",
                             txt_minimized="_ ",
                             padding=4,
-                            filter=None,
                         ),
                         widget.Chord(
                             chords_colors={
@@ -487,11 +522,10 @@ for mon in monitors:
                             #border="#5e81ac",        # color ventana activa (igual que tu tema Nord)
                             borderwidth=2,
                             #icon_size=5,             # sin iconos, solo texto
-                            max_title_len=40,        # truncar títulos largos
+                            max_title_width=280,     # en píxeles, NO caracteres (max_title_len no existe)
                             txt_floating="🗗 ",
                             txt_minimized="_ ",
                             padding=4,
-                            filter=None
                         ),
                         widget.Clock(format="%Y-%m-%d %a %I:%M %p",
                                         mouse_callbacks={
