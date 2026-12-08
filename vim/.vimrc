@@ -38,3 +38,6 @@ inoremap <silent><expr> <TAB> pumvisible() ? "\<C-n>" : "\<TAB>"
 
 " Configuración para que indentLine se vea bien
 let g:indentLine_char = '┆'
+
+" Quitar los swapfiles
+set noswapfile
